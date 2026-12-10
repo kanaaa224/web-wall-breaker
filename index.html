@@ -1,0 +1,2123 @@
+<!--
+    (c) 2022 kanaaa224. All rights reserved.
+-->
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+
+        <title>Wall Breaker</title>
+
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+        <link href="https://github.com/kanaaa224.png" rel="icon">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+
+        <style>
+            body, html {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                font-family: 'Inter', sans-serif;
+                background-color: #090d16;
+                user-select: none;
+            }
+            .font-cyber {
+                font-family: 'Orbitron', sans-serif;
+            }
+            #game-canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+            @keyframes floatUp {
+                0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+                100% { opacity: 0; transform: translate(-50%, -45px) scale(1.15); }
+            }
+            .floating-text {
+                position: absolute;
+                pointer-events: none;
+                animation: floatUp 0.85s ease-out forwards;
+                text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+            }
+            /* カスタムスクロールバー */
+            ::-webkit-scrollbar {
+                width: 6px;
+            }
+            ::-webkit-scrollbar-track {
+                background: rgba(15, 23, 42, 0.6);
+                border-radius: 9999px;
+            }
+            ::-webkit-scrollbar-thumb {
+                background: rgba(100, 116, 139, 0.6);
+                border-radius: 9999px;
+            }
+        </style>
+    </head>
+    <body class="text-slate-100">
+
+        <!-- 3Dゲーム描画用キャンバス -->
+        <canvas id="game-canvas"></canvas>
+
+        <!-- 画面中央の照準（点）とターゲット情報 -->
+        <div id="crosshair-container" class="fixed inset-0 pointer-events-none flex items-center justify-center z-10 hidden">
+            <div class="relative flex flex-col items-center">
+                <!-- 中央の点 -->
+                <div id="crosshair-dot" class="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.95)] border border-slate-900 transition-transform duration-75"></div>
+                <!-- ターゲット中のブロックHPバー -->
+                <div id="target-info" class="absolute top-6 w-36 bg-slate-900/85 backdrop-blur-sm border border-slate-600/80 rounded-lg p-1.5 text-center opacity-0 transition-opacity duration-100">
+                    <div class="flex justify-between text-[11px] font-bold text-slate-300 px-1 mb-0.5">
+                        <span id="target-name">ブロック</span>
+                        <span id="target-hp-text">10/10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="target-hp-bar" class="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-75" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- フローティングダメージ・獲得金額テキストコンテナ -->
+        <div id="floating-container" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+        <!-- プレイ中HUD -->
+        <div id="hud" class="fixed inset-0 pointer-events-none z-10 p-4 sm:p-6 flex flex-col justify-between hidden">
+            <!-- 上部ステータスバー -->
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <!-- 所持金 & エリア & プレミアムバフ -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/80 rounded-xl px-4 py-2.5 shadow-lg">
+                        <div class="text-xs text-slate-400 font-bold tracking-wider">所持金</div>
+                        <div class="text-2xl sm:text-3xl font-black text-amber-400 font-cyber flex items-baseline gap-1">
+                            <span>$</span><span id="hud-money">0</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/80 rounded-xl px-4 py-2.5 shadow-lg">
+                        <div class="text-xs text-slate-400 font-bold tracking-wider">現在のエリア</div>
+                        <div class="text-2xl sm:text-3xl font-black text-sky-400 font-cyber">
+                            AREA <span id="hud-area">1</span>
+                        </div>
+                    </div>
+
+                    <!-- プレミアム破片スピードバフ表示 -->
+                    <div id="hud-buff-box" class="hidden bg-cyan-950/90 backdrop-blur-md border border-cyan-400/80 rounded-xl px-4 py-2.5 shadow-lg shadow-cyan-500/20">
+                        <div class="text-xs text-cyan-300 font-bold tracking-wider flex items-center gap-1">
+                            <span>⚡</span> 疾風RUSH発動中！
+                        </div>
+                        <div class="text-xl sm:text-2xl font-black text-white font-cyber">
+                            <span id="hud-buff-time">6.0</span><span class="text-xs font-normal text-cyan-200 ml-1">秒</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ドリル接近距離メーター -->
+                <div id="drill-warning-box" class="bg-slate-900/85 backdrop-blur-md border border-rose-500/50 rounded-xl px-4 py-2.5 shadow-lg min-w-[210px] transition-colors duration-200">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                        <span id="hud-drill-label" class="text-rose-400 flex items-center gap-1.5">
+                            <span class="inline-block w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+                            背後ドリル接近中
+                        </span>
+                        <span id="hud-drill-dist" class="font-cyber text-rose-300">12.0m</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                        <div id="hud-drill-bar" class="h-full bg-gradient-to-r from-rose-600 via-orange-500 to-emerald-400 transition-all duration-100" style="width: 100%;"></div>
+                    </div>
+                    <!-- 緊急イベント（ドリル加速）表示 -->
+                    <div id="hud-drill-event" class="hidden mt-1.5 text-[11px] font-black text-amber-300 bg-rose-950/90 border border-rose-500/80 rounded px-2 py-0.5 text-center animate-pulse">
+                        ⚠ 緊急加速中！解除まであと <span id="hud-drill-event-rem">3</span> エリア
+                    </div>
+                </div>
+            </div>
+
+            <!-- 下部操作ガイド＆自動殴打ステータス -->
+            <div class="flex flex-wrap items-end justify-between gap-2 text-xs text-slate-300/90">
+                <div class="bg-slate-900/75 backdrop-blur-sm border border-slate-700/70 rounded-xl px-3.5 py-2 flex flex-wrap gap-x-4 gap-y-1">
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono text-white">W A S D</kbd> 移動</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono text-white">Space</kbd> ジャンプ</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono text-white">マウス</kbd> 視点移動</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono text-white">F / 右クリック</kbd> 自動殴打切替</span>
+                </div>
+                <div id="hud-auto-status" class="bg-emerald-950/85 border border-emerald-500/60 text-emerald-300 font-bold rounded-xl px-3.5 py-2 shadow">
+                    自動殴打: ON
+                </div>
+            </div>
+        </div>
+
+        <!-- タイトル / スタート＆ロック解除オーバーレイ -->
+        <div id="start-overlay" class="fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="max-w-lg w-full bg-slate-900/95 border border-slate-700 rounded-2xl p-6 sm:p-8 shadow-2xl text-center">
+                <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold tracking-widest mb-3">
+                    FIRST-PERSON INCREMENTAL ACTION
+                </div>
+                <h1 class="text-3xl sm:text-4xl font-black font-cyber text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-500 mb-3">
+                    WALL BREAKER
+                </h1>
+                <p class="text-slate-300 text-sm sm:text-base leading-relaxed mb-6">
+                    前方の壁を殴り砕き、飛び散る破片に触れてお金を稼ごう！<br>
+                    通れる隙間を空ければ次のエリアへ突き進める。<br>
+                    背後から迫る<span class="text-rose-400 font-bold">巨大平面ドリル</span>に挟まれる前に限界まで進め！
+                </p>
+
+                <div class="bg-slate-800/70 border border-slate-700/80 rounded-xl p-4 mb-6 text-left text-xs sm:text-sm text-slate-300 space-y-1.5">
+                    <div class="font-bold text-white mb-1">操作方法：</div>
+                    <div>・<span class="text-amber-300 font-semibold">画面クリック</span>：マウスカーソルを固定して一人称視点開始</div>
+                    <div>・<span class="text-amber-300 font-semibold">WASD / 矢印キー</span>：前後左右に移動 ／ <span class="text-amber-300 font-semibold">Space</span>：ジャンプ</div>
+                    <div>・<span class="text-amber-300 font-semibold">照準を合わせる</span>：自動で連続殴打（<span class="text-amber-300 font-semibold">Fキー</span>でON/OFF）</div>
+                </div>
+
+                <button id="btn-start" class="w-full py-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-lg tracking-wider shadow-lg shadow-orange-500/30 transition transform active:scale-95 cursor-pointer">
+                    ゲームスタート（画面ロック）
+                </button>
+            </div>
+        </div>
+
+        <!-- 死亡＆グレードアップ画面 -->
+        <div id="upgrade-overlay" class="fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-lg flex items-center justify-center p-4 hidden">
+            <div class="max-w-4xl w-full max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+                <!-- ヘッダー -->
+                <div class="p-5 sm:p-6 bg-gradient-to-r from-rose-950/90 via-slate-900 to-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <div class="text-xs font-bold text-rose-400 tracking-widest uppercase mb-1">CRUSHED BY THE DRILL!</div>
+                        <h2 class="text-2xl sm:text-3xl font-black text-white">ドリルに挟まれて粉砕された！</h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+                            到達記録: <span id="dead-area" class="text-sky-400 font-bold">AREA 1</span> ／ 集めたお金で能力を強化して再挑戦しよう
+                        </p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-amber-500/40 rounded-xl px-5 py-3 text-right">
+                        <div class="text-xs text-slate-400 font-bold">現在の所持金</div>
+                        <div class="text-2xl sm:text-3xl font-black text-amber-400 font-cyber">
+                            $<span id="upgrade-money">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- アップグレード一覧グリッド -->
+                <div id="upgrade-grid" class="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- JSでカード動的生成 -->
+                </div>
+
+                <!-- フッター（再出撃ボタン） -->
+                <div class="p-5 bg-slate-950/80 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-xs text-slate-400">
+                        ※ 強化内容はすべて引き継がれ、エリア1から再スタートします
+                    </div>
+                    <button id="btn-restart" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-base tracking-wide shadow-lg shadow-emerald-500/25 transition transform active:scale-95 cursor-pointer">
+                        エリア1から再挑戦する ▶
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            /**
+             * Web Audio API を用いたシンセサイザー効果音マネージャー（外部音声URL不使用）
+             * 大量同時再生による音割れ・大音量を防ぐコンプレッサー＆クールダウン制御付き
+             */
+            class SoundManager {
+                constructor() {
+                    this.ctx = null;
+                    this.masterGain = null;
+                    this.lastPlayTimes = {};
+                }
+
+                init() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                            // 音圧の重なりを抑えるダイナミックコンプレッサー
+                            const compressor = this.ctx.createDynamicsCompressor();
+                            compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
+                            compressor.knee.setValueAtTime(12, this.ctx.currentTime);
+                            compressor.ratio.setValueAtTime(12, this.ctx.currentTime);
+                            compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+                            compressor.release.setValueAtTime(0.15, this.ctx.currentTime);
+
+                            this.masterGain = this.ctx.createGain();
+                            this.masterGain.gain.setValueAtTime(0.65, this.ctx.currentTime);
+
+                            compressor.connect(this.masterGain);
+                            this.masterGain.connect(this.ctx.destination);
+                            this.outputNode = compressor;
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                }
+
+                // 同一SEの短時間重複再生を抑制して大音量化を防ぐ
+                _canPlay(key, minIntervalSec) {
+                    if (!this.ctx) return false;
+                    const now = this.ctx.currentTime;
+                    const last = this.lastPlayTimes[key] || 0;
+                    if (now - last < minIntervalSec) return false;
+                    this.lastPlayTimes[key] = now;
+                    return true;
+                }
+
+                playPunch() {
+                    if (!this._canPlay('punch', 0.045)) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(45, now + 0.09);
+
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                }
+
+                playBreak(isOneHit = false) {
+                    if (!this._canPlay('break', 0.055)) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = isOneHit ? 'sawtooth' : 'square';
+                    osc.frequency.setValueAtTime(isOneHit ? 320 : 190, now);
+                    osc.frequency.exponentialRampToValueAtTime(35, now + 0.16);
+
+                    gain.gain.setValueAtTime(isOneHit ? 0.2 : 0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                }
+
+                playPickup() {
+                    // 大量取得時は最小0.045秒間隔に制限し音重なりを防止
+                    if (!this._canPlay('pickup', 0.045)) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(720 + Math.random() * 220, now);
+                    osc.frequency.exponentialRampToValueAtTime(1280, now + 0.065);
+
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.065);
+                }
+
+                playUpgrade() {
+                    if (!this._canPlay('upgrade', 0.05)) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554, now + 0.06);
+                    osc.frequency.setValueAtTime(659, now + 0.12);
+
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+
+                playAlert() {
+                    if (!this._canPlay('alert', 0.3)) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(380, now + 0.12);
+                    osc.frequency.setValueAtTime(520, now + 0.24);
+
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.38);
+                }
+
+                playDeath() {
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, now);
+                    osc.frequency.linearRampToValueAtTime(32, now + 0.55);
+
+                    gain.gain.setValueAtTime(0.28, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+                    osc.connect(gain);
+                    gain.connect(this.outputNode);
+                    osc.start(now);
+                    osc.stop(now + 0.55);
+                }
+            }
+
+            /**
+             * プレイヤーの強化データとステータス計算を管理するクラス
+             */
+            class UpgradeManager {
+                constructor() {
+                    this.money = 0;
+                    this.upgrades = {
+                        power: {
+                            id: 'power',
+                            name: 'パンチ威力',
+                            desc: '壁ブロックに与える基本ダメージを増加させる',
+                            level: 1,
+                            baseCost: 18,
+                            costScale: 1.56,
+                            icon: '👊'
+                        },
+                        oneHit: {
+                            id: 'oneHit',
+                            name: '一撃破壊率',
+                            desc: 'ブロックを確率で一発粉砕する会心率を上げる',
+                            level: 1,
+                            baseCost: 22,
+                            costScale: 1.44,
+                            icon: '⚡'
+                        },
+                        attackSpeed: {
+                            id: 'attackSpeed',
+                            name: '攻撃スピード',
+                            desc: 'パンチを繰り出す間隔を短縮し連打力を高める',
+                            level: 1,
+                            baseCost: 24,
+                            costScale: 1.58,
+                            icon: '🔥'
+                        },
+                        moveSpeed: {
+                            id: 'moveSpeed',
+                            name: '移動スピード',
+                            desc: '歩行・ダッシュ速度を上げドリルから逃げやすくする',
+                            level: 1,
+                            baseCost: 22,
+                            costScale: 1.54,
+                            icon: '👟'
+                        },
+                        debrisValue: {
+                            id: 'debrisValue',
+                            name: '破片の換金価値',
+                            desc: '破壊した壁の破片から得られる金額倍率を上げる',
+                            level: 1,
+                            baseCost: 26,
+                            costScale: 1.58,
+                            icon: '💰'
+                        },
+                        magnet: {
+                            id: 'magnet',
+                            name: '破片回収範囲',
+                            desc: '周囲の破片を引き寄せて回収する範囲を拡大',
+                            level: 1,
+                            baseCost: 24,
+                            costScale: 1.55,
+                            icon: '🧲'
+                        },
+                        aoe: {
+                            id: 'aoe',
+                            name: '広範囲パンチ',
+                            desc: '殴ったブロックの周囲も同時に攻撃する（最大Lv.10）',
+                            level: 0,
+                            maxLevel: 10,
+                            baseCost: 55,
+                            costScale: 1.65,
+                            icon: '💥'
+                        }
+                    };
+                }
+
+                isMaxed(id) {
+                    const u = this.upgrades[id];
+                    return typeof u.maxLevel === 'number' && u.level >= u.maxLevel;
+                }
+
+                getCost(id) {
+                    const u = this.upgrades[id];
+                    if (u.level === 0) return u.baseCost;
+                    return Math.floor(u.baseCost * Math.pow(u.costScale, u.level));
+                }
+
+                canAfford(id) {
+                    if (this.isMaxed(id)) return false;
+                    return this.money >= this.getCost(id);
+                }
+
+                buy(id) {
+                    if (this.isMaxed(id)) return false;
+                    const cost = this.getCost(id);
+                    if (this.money >= cost) {
+                        this.money -= cost;
+                        this.upgrades[id].level++;
+                        return true;
+                    }
+                    return false;
+                }
+
+                // 現在の実効ステータス計算
+                getStats() {
+                    const u = this.upgrades;
+                    return {
+                        punchDamage: Math.floor(4 + (u.power.level - 1) * 3.8 + Math.pow(u.power.level - 1, 1.4)),
+                        oneHitChance: Math.min(0.45, 0.02 + (u.oneHit.level - 1) * 0.015), // 初期2%・1Lvあたり+1.5%
+                        attackCooldown: Math.max(0.08, 0.34 * Math.pow(0.91, u.attackSpeed.level - 1)),
+                        moveSpeed: 7.5 + (u.moveSpeed.level - 1) * 0.75,
+                        valueMultiplier: 1 + (u.debrisValue.level - 1) * 0.35,
+                        magnetRadius: 1.6 + (u.magnet.level - 1) * 0.45,
+                        aoeRadius: u.aoe.level === 0 ? 0 : 0.78 + (u.aoe.level - 1) * 0.075
+                    };
+                }
+
+                getStatDisplay(id) {
+                    const s = this.getStats();
+                    switch (id) {
+                        case 'power': return `威力: ${s.punchDamage}`;
+                        case 'oneHit': return `発生率: ${(s.oneHitChance * 100).toFixed(1)}%`;
+                        case 'attackSpeed': return `間隔: ${s.attackCooldown.toFixed(2)}秒`;
+                        case 'moveSpeed': return `速度: ${s.moveSpeed.toFixed(1)} m/s`;
+                        case 'debrisValue': return `倍率: x${s.valueMultiplier.toFixed(2)}`;
+                        case 'magnet': return `半径: ${s.magnetRadius.toFixed(1)} m`;
+                        case 'aoe': return s.aoeRadius === 0 ? '未解放（単体攻撃）' : `衝撃半径: ${s.aoeRadius.toFixed(2)} m (最大Lv.10)`;
+                        default: return '';
+                    }
+                }
+            }
+
+            /**
+             * キーボード＆マウス入力とポインターロックを管理するクラス
+             */
+            class InputManager {
+                constructor(canvas, onLockChange, onToggleAuto, onDebugAddMoney) {
+                    this.canvas = canvas;
+                    this.onLockChange = onLockChange;
+                    this.onToggleAuto = onToggleAuto;
+                    this.onDebugAddMoney = onDebugAddMoney;
+
+                    this.keys = {};
+                    this.mouseDeltaX = 0;
+                    this.mouseDeltaY = 0;
+                    this.isMouseDown = false;
+                    this.justClicked = false;
+                    this.isLocked = false;
+
+                    this._bindEvents();
+                }
+
+                _bindEvents() {
+                    window.addEventListener('keydown', (e) => {
+                        this.keys[e.code] = true;
+                        if (e.code === 'KeyF' && this.onToggleAuto) {
+                            this.onToggleAuto();
+                        }
+                        if ((e.code === 'Digit1' || e.code === 'Numpad1') && this.onDebugAddMoney) {
+                            this.onDebugAddMoney();
+                        }
+                    });
+
+                    window.addEventListener('keyup', (e) => {
+                        this.keys[e.code] = false;
+                    });
+
+                    document.addEventListener('pointerlockchange', () => {
+                        this.isLocked = (document.pointerLockElement === this.canvas);
+                        if (!this.isLocked) {
+                            this.isMouseDown = false;
+                            this.keys = {};
+                        }
+                        if (this.onLockChange) {
+                            this.onLockChange(this.isLocked);
+                        }
+                    });
+
+                    document.addEventListener('mousemove', (e) => {
+                        if (!this.isLocked) return;
+                        this.mouseDeltaX += e.movementX || 0;
+                        this.mouseDeltaY += e.movementY || 0;
+                    });
+
+                    document.addEventListener('mousedown', (e) => {
+                        if (!this.isLocked) return;
+                        if (e.button === 0) {
+                            this.isMouseDown = true;
+                            this.justClicked = true;
+                        } else if (e.button === 2 && this.onToggleAuto) {
+                            this.onToggleAuto();
+                        }
+                    });
+
+                    document.addEventListener('mouseup', (e) => {
+                        if (e.button === 0) {
+                            this.isMouseDown = false;
+                        }
+                    });
+
+                    document.addEventListener('contextmenu', (e) => {
+                        if (this.isLocked) e.preventDefault();
+                    });
+                }
+
+                requestLock() {
+                    try {
+                        this.canvas.requestPointerLock();
+                    } catch (err) {
+                        console.warn('PointerLock request failed:', err);
+                    }
+                }
+
+                exitLock() {
+                    if (document.pointerLockElement) {
+                        document.exitPointerLock();
+                    }
+                }
+
+                consumeMouseDelta() {
+                    const dx = this.mouseDeltaX;
+                    const dy = this.mouseDeltaY;
+                    this.mouseDeltaX = 0;
+                    this.mouseDeltaY = 0;
+                    return { dx, dy };
+                }
+
+                consumeClick() {
+                    const clicked = this.justClicked;
+                    this.justClicked = false;
+                    return clicked;
+                }
+            }
+
+            /**
+             * 殴った時の火花・破片パーティクルエフェクト
+             */
+            class HitParticle {
+                constructor(scene, position, colorHex, isCritical = false) {
+                    this.scene = scene;
+                    this.life = 0.28 + Math.random() * 0.15;
+                    this.maxLife = this.life;
+
+                    const size = isCritical ? 0.14 : 0.08;
+                    const geo = new THREE.BoxGeometry(size, size, size);
+                    const mat = new THREE.MeshBasicMaterial({
+                        color: isCritical ? 0xfacc15 : colorHex
+                    });
+                    this.mesh = new THREE.Mesh(geo, mat);
+                    this.mesh.position.copy(position);
+
+                    this.vel = new THREE.Vector3(
+                        (Math.random() - 0.5) * 6.5,
+                        (Math.random() - 0.1) * 5.0,
+                        (Math.random() - 0.5) * 6.5
+                    );
+                    this.scene.add(this.mesh);
+                }
+
+                update(dt) {
+                    this.life -= dt;
+                    if (this.life <= 0) {
+                        this.scene.remove(this.mesh);
+                        this.mesh.geometry.dispose();
+                        this.mesh.material.dispose();
+                        return false;
+                    }
+                    this.vel.y -= 15 * dt;
+                    this.mesh.position.addScaledVector(this.vel, dt);
+                    this.mesh.rotation.x += 10 * dt;
+                    this.mesh.rotation.y += 10 * dt;
+                    const scale = Math.max(0.01, this.life / this.maxLife);
+                    this.mesh.scale.setScalar(scale);
+                    return true;
+                }
+            }
+
+            /**
+             * 破壊された壁の破片クラス（触れるとお金になる物理オブジェクト）
+             * premiumType: 'normal' | 'gold' (金額5倍) | 'speed' (金額2倍 + 一定時間高速化)
+             */
+            class Debris {
+                constructor(scene, position, size, colorHex, value, corridorHalfWidth, premiumType = 'normal') {
+                    this.scene = scene;
+                    this.premiumType = premiumType;
+                    this.corridorHalfWidth = corridorHalfWidth;
+                    this.age = 0;
+                    this.maxAge = 45; // 45秒経過で自動消滅（メモリ保護）
+
+                    // プレミアム破片はサイズ・色・価値を特別仕様にする
+                    let finalSize = size;
+                    let finalColor = colorHex;
+                    let emissiveHex = colorHex;
+                    let emissiveInt = 0.22;
+
+                    if (premiumType === 'gold') {
+                        this.value = Math.max(5, value * 5);
+                        finalSize = size * 1.38;
+                        finalColor = 0xfacc15;
+                        emissiveHex = 0xf59e0b;
+                        emissiveInt = 0.75;
+                    } else if (premiumType === 'speed') {
+                        this.value = Math.max(2, value * 2);
+                        finalSize = size * 1.35;
+                        finalColor = 0x22d3ee;
+                        emissiveHex = 0x06b6d4;
+                        emissiveInt = 0.8;
+                    } else {
+                        this.value = value;
+                    }
+
+                    this.radius = finalSize * 0.5;
+
+                    const geo = premiumType !== 'normal'
+                        ? new THREE.OctahedronGeometry(finalSize * 0.65, 0)
+                        : new THREE.BoxGeometry(finalSize, finalSize * 0.85, finalSize * 0.9);
+
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: finalColor,
+                        emissive: emissiveHex,
+                        emissiveIntensity: emissiveInt,
+                        roughness: premiumType !== 'normal' ? 0.15 : 0.4,
+                        metalness: premiumType !== 'normal' ? 0.85 : 0.3
+                    });
+
+                    this.mesh = new THREE.Mesh(geo, mat);
+                    this.mesh.position.copy(position);
+                    this.mesh.castShadow = true;
+
+                    // 四方に飛び散る初速
+                    this.vel = new THREE.Vector3(
+                        (Math.random() - 0.5) * 5.5,
+                        Math.random() * 4.0 + 1.5,
+                        (Math.random() - 0.5) * 5.5
+                    );
+                    this.rotVel = new THREE.Vector3(
+                        (Math.random() - 0.5) * 12,
+                        (Math.random() - 0.5) * 12,
+                        (Math.random() - 0.5) * 12
+                    );
+
+                    this.scene.add(this.mesh);
+                }
+
+                update(dt, playerPos, magnetRadius, drillZ) {
+                    this.age += dt;
+                    if (this.age > this.maxAge || this.mesh.position.z > drillZ + 1.0) {
+                        this.destroy();
+                        return 'expired';
+                    }
+
+                    // プレイヤーとの距離判定（引き寄せ＆回収）
+                    const targetPos = new THREE.Vector3(playerPos.x, playerPos.y + 0.6, playerPos.z);
+                    const toPlayer = targetPos.sub(this.mesh.position);
+                    const dist = toPlayer.length();
+
+                    if (dist < 1.05) {
+                        this.destroy();
+                        return 'collected';
+                    }
+
+                    if (dist < magnetRadius) {
+                        // 磁石のようにプレイヤーへ吸い寄せられる
+                        toPlayer.normalize();
+                        const pullSpeed = 16.0 * (1 - dist / magnetRadius) + 6.0;
+                        this.vel.lerp(toPlayer.multiplyScalar(pullSpeed), dt * 10);
+                    } else {
+                        // 重力と床バウンド
+                        this.vel.y -= 18.0 * dt;
+                    }
+
+                    this.mesh.position.addScaledVector(this.vel, dt);
+
+                    // 床面バウンド
+                    if (this.mesh.position.y < this.radius) {
+                        this.mesh.position.y = this.radius;
+                        this.vel.y = Math.abs(this.vel.y) * 0.42;
+                        this.vel.x *= 0.82;
+                        this.vel.z *= 0.82;
+                    }
+
+                    // 左右の壊れない壁で跳ね返る
+                    const limitX = this.corridorHalfWidth - this.radius;
+                    if (this.mesh.position.x < -limitX) {
+                        this.mesh.position.x = -limitX;
+                        this.vel.x = Math.abs(this.vel.x) * 0.6;
+                    } else if (this.mesh.position.x > limitX) {
+                        this.mesh.position.x = limitX;
+                        this.vel.x = -Math.abs(this.vel.x) * 0.6;
+                    }
+
+                    // 回転
+                    this.mesh.rotation.x += this.rotVel.x * dt;
+                    this.mesh.rotation.y += this.rotVel.y * dt;
+                    this.mesh.rotation.z += this.rotVel.z * dt;
+
+                    return 'active';
+                }
+
+                destroy() {
+                    this.scene.remove(this.mesh);
+                    this.mesh.geometry.dispose();
+                    this.mesh.material.dispose();
+                }
+            }
+
+            /**
+             * 壁を構成する個々のブロック（AABB物理判定付き）
+             * unbreakable = true の場合は壊せない障害物ブロック（「回り道してください」）
+             */
+            class Block {
+                constructor(scene, x, y, z, width, height, depth, maxHp, value, colorHex, unbreakable = false) {
+                    this.scene = scene;
+                    this.basePos = new THREE.Vector3(x, y, z);
+                    this.width = width;
+                    this.height = height;
+                    this.depth = depth;
+                    this.maxHp = maxHp;
+                    this.hp = maxHp;
+                    this.value = value;
+                    this.unbreakable = unbreakable;
+                    this.destroyed = false;
+                    this.shakeTimer = 0;
+
+                    // AABB境界ボックス（プレイヤーの物理すり抜け判定に使用）
+                    this.box = new THREE.Box3(
+                        new THREE.Vector3(x - width / 2, y - height / 2, z - depth / 2),
+                        new THREE.Vector3(x + width / 2, y + height / 2, z + depth / 2)
+                    );
+
+                    // 隙間が視覚的に分かるようメッシュはわずかに小さくする
+                    const geo = new THREE.BoxGeometry(width * 0.96, height * 0.96, depth * 0.96);
+                    this.baseColor = new THREE.Color(unbreakable ? 0x111827 : colorHex);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: this.baseColor,
+                        roughness: unbreakable ? 0.25 : 0.55,
+                        metalness: unbreakable ? 0.85 : 0.15,
+                        emissive: unbreakable ? 0x991b1b : 0x000000,
+                        emissiveIntensity: unbreakable ? 0.35 : 0
+                    });
+
+                    this.mesh = new THREE.Mesh(geo, mat);
+                    this.mesh.position.copy(this.basePos);
+                    this.mesh.castShadow = true;
+                    this.mesh.receiveShadow = true;
+                    this.mesh.userData.block = this;
+
+                    // ブロックの輪郭線（マス目がはっきり見えるように）
+                    const edges = new THREE.EdgesGeometry(geo);
+                    const lineMat = new THREE.LineBasicMaterial({
+                        color: unbreakable ? 0xef4444 : 0x0f172a,
+                        transparent: true,
+                        opacity: unbreakable ? 0.85 : 0.55
+                    });
+                    this.wireframe = new THREE.LineSegments(edges, lineMat);
+                    this.mesh.add(this.wireframe);
+
+                    this.scene.add(this.mesh);
+                }
+
+                takeDamage(amount, isOneHit = false) {
+                    if (this.destroyed) return false;
+                    if (this.unbreakable) {
+                        this.shakeTimer = 0.08;
+                        return false;
+                    }
+
+                    if (isOneHit) {
+                        this.hp = 0;
+                    } else {
+                        this.hp -= amount;
+                    }
+
+                    this.shakeTimer = 0.12;
+
+                    if (this.hp <= 0) {
+                        this.destroyed = true;
+                        return true;
+                    }
+
+                    // ダメージに応じてひび割れ風に暗く赤みを帯びさせる
+                    const ratio = Math.max(0, this.hp / this.maxHp);
+                    const damagedColor = this.baseColor.clone().lerp(new THREE.Color(0x1e1b18), (1 - ratio) * 0.65);
+                    this.mesh.material.color.copy(damagedColor);
+                    this.mesh.material.emissive.setHex(0xffffff);
+                    this.mesh.material.emissiveIntensity = 0.35;
+                    return false;
+                }
+
+                update(dt) {
+                    if (this.destroyed) return;
+                    if (this.shakeTimer > 0) {
+                        this.shakeTimer -= dt;
+                        this.mesh.position.set(
+                            this.basePos.x + (Math.random() - 0.5) * 0.08,
+                            this.basePos.y + (Math.random() - 0.5) * 0.08,
+                            this.basePos.z + (Math.random() - 0.5) * 0.08
+                        );
+                        if (this.shakeTimer <= 0) {
+                            this.mesh.position.copy(this.basePos);
+                            this.mesh.material.emissiveIntensity = 0;
+                        }
+                    }
+                }
+
+                removeFromScene() {
+                    this.destroyed = true;
+                    this.scene.remove(this.mesh);
+                    this.mesh.geometry.dispose();
+                    this.mesh.material.dispose();
+                    this.wireframe.geometry.dispose();
+                    this.wireframe.material.dispose();
+                }
+            }
+
+            /**
+             * 壊せる壁（エリア）クラス
+             * エリアが進むごとにブロックのマス目が細かくなり、少しずつ硬くなる
+             * エリア10以降は層が増え、エリア25以降はランダムで3〜8層に変化
+             * エリア30以降は層の間に壊せない壁（「回り道してください」）が一部出現する
+             */
+            class Wall {
+                constructor(scene, areaIndex, zPosition, corridorWidth, corridorHeight) {
+                    this.scene = scene;
+                    this.areaIndex = areaIndex;
+                    this.z = zPosition;
+                    this.width = corridorWidth;
+                    this.height = corridorHeight;
+                    this.blocks = [];
+
+                    // 層数の決定（Area25以降はランダムで最小3〜最大8層）
+                    if (areaIndex >= 25) {
+                        this.layers = 3 + Math.floor(Math.random() * 6); // 3 ~ 8
+                    } else if (areaIndex >= 10) {
+                        this.layers = Math.min(6, 2 + Math.floor((areaIndex - 10) / 5));
+                    } else {
+                        this.layers = 1;
+                    }
+
+                    this.layerDepth = 0.72;
+                    this.layerGap = 0.06;
+                    this.depth = this.layers * this.layerDepth + (this.layers - 1) * this.layerGap;
+
+                    // マス目の細かさ（Area20以降はさらに細かくする）
+                    let cols = Math.min(10, 2 + areaIndex);
+                    let rows = Math.min(7, 1 + areaIndex);
+                    if (areaIndex >= 20) {
+                        const extra = Math.min(4, 1 + Math.floor((areaIndex - 20) / 4));
+                        cols = Math.min(14, 10 + extra);
+                        rows = Math.min(10, 7 + Math.ceil(extra * 0.75));
+                    }
+
+                    const blockW = this.width / cols;
+                    const blockH = this.height / rows;
+
+                    // エリアが進むにつれて硬くする（Area10以降・Area20以降で適度に強化しつつ上限を設定）
+                    const MAX_BLOCK_HP = 250000;
+                    let baseHp = 10 * Math.pow(1.20, Math.min(areaIndex - 1, 25)) + (areaIndex - 1) * 4;
+                    if (areaIndex >= 10) {
+                        const over10 = Math.min(areaIndex - 9, 15);
+                        baseHp *= 1.2 + over10 * 0.12;
+                    }
+                    if (areaIndex >= 20) {
+                        const over20 = areaIndex - 19;
+                        baseHp *= 1.35 + over20 * 0.18;
+                    }
+                    baseHp = Math.min(MAX_BLOCK_HP, Math.round(baseHp));
+
+                    // エリア進行に応じてしっかり稼げる基礎金額に設定
+                    const totalWallValue = 28 * Math.pow(1.26, areaIndex - 1);
+                    const blockValue = Math.max(2, Math.round(totalWallValue / (cols * rows) * 2.5));
+
+                    // エリアごとに壁の色相を少しずつ変化させる
+                    const palette = [
+                        0x64748b, // スレート
+                        0x0284c7, // スカイブルー
+                        0x0d9488, // ティール
+                        0x65a30d, // ライム
+                        0xd97706, // アンバー
+                        0xe11d48, // ローズ
+                        0x7c3aed, // バイオレット
+                        0x4f46e5  // インディゴ
+                    ];
+
+                    const startX = -this.width / 2 + blockW / 2;
+                    const startY = blockH / 2;
+                    // 複数層の場合、手前側から奥側へ配置する
+                    const frontZ = this.z + (this.depth - this.layerDepth) / 2;
+
+                    for (let l = 0; l < this.layers; l++) {
+                        const layerZ = frontZ - l * (this.layerDepth + this.layerGap);
+                        const colorHex = palette[(areaIndex - 1 + l) % palette.length];
+                        // 奥の層ほどほんの少しだけ硬くする（上限MAX_BLOCK_HPまで）
+                        const layerHp = Math.min(MAX_BLOCK_HP, Math.round(baseHp * (1 + l * 0.10)));
+
+                        // Area30以降、中間層に壊せない壁を数個（3〜6個）だけ点在させ、必ず通れるようにする
+                        const isMiddleLayer = (areaIndex >= 30 && this.layers >= 3 && l > 0 && l < this.layers - 1);
+                        const unbreakableCells = new Set();
+                        if (isMiddleLayer && Math.random() < 0.75) {
+                            const count = 3 + Math.floor(Math.random() * 4); // 3〜6個のみ
+                            let attempts = 0;
+                            while (unbreakableCells.size < count && attempts < 40) {
+                                attempts++;
+                                const rc = Math.floor(Math.random() * cols);
+                                const rr = Math.floor(Math.random() * rows);
+                                unbreakableCells.add(`${rc},${rr}`);
+                            }
+                        }
+
+                        for (let r = 0; r < rows; r++) {
+                            for (let c = 0; c < cols; c++) {
+                                const isUnbreakable = unbreakableCells.has(`${c},${r}`);
+
+                                const bx = startX + c * blockW;
+                                const by = startY + r * blockH;
+                                const block = new Block(
+                                    this.scene,
+                                    bx,
+                                    by,
+                                    layerZ,
+                                    blockW,
+                                    blockH,
+                                    this.layerDepth,
+                                    layerHp,
+                                    isUnbreakable ? 0 : blockValue,
+                                    colorHex,
+                                    isUnbreakable
+                                );
+                                this.blocks.push(block);
+                            }
+                        }
+                    }
+                }
+
+                update(dt) {
+                    for (const b of this.blocks) {
+                        if (!b.destroyed) {
+                            b.update(dt);
+                        }
+                    }
+                }
+
+                destroyAll() {
+                    for (const b of this.blocks) {
+                        if (!b.destroyed) {
+                            b.removeFromScene();
+                        }
+                    }
+                    this.blocks = [];
+                }
+            }
+
+            /**
+             * 背後からゆっくり迫ってくる巨大平面ドリルクラス
+             */
+            class Drill {
+                constructor(scene, corridorWidth, corridorHeight) {
+                    this.scene = scene;
+                    this.width = corridorWidth;
+                    this.height = corridorHeight;
+                    this.z = 14.0; // プレイヤー初期位置(z=4)の後ろからスタート
+                    this.baseSpeed = 0.85; // ゆっくり確実に迫るスピード
+
+                    this.group = new THREE.Group();
+
+                    // 巨大な平面プレート（通路全体を塞ぐ壁状のドリル）
+                    const plateGeo = new THREE.BoxGeometry(corridorWidth + 0.4, corridorHeight + 0.4, 1.2);
+                    const plateMat = new THREE.MeshStandardMaterial({
+                        color: 0x1e293b,
+                        metalness: 0.85,
+                        roughness: 0.25,
+                        emissive: 0x7f1d1d,
+                        emissiveIntensity: 0.45
+                    });
+                    const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+                    plateMesh.position.set(0, corridorHeight / 2, 0.6);
+                    this.group.add(plateMesh);
+
+                    // 警告の赤熱フレーム
+                    const glowGeo = new THREE.PlaneGeometry(corridorWidth, corridorHeight);
+                    const glowMat = new THREE.MeshBasicMaterial({
+                        color: 0xdc2626,
+                        transparent: true,
+                        opacity: 0.28,
+                        side: THREE.DoubleSide
+                    });
+                    const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+                    glowMesh.position.set(0, corridorHeight / 2, -0.02);
+                    this.group.add(glowMesh);
+
+                    // 平面上に敷き詰められた回転ドリル刃（コーン）
+                    this.blades = [];
+                    const cols = 6;
+                    const rows = 4;
+                    const coneGeo = new THREE.ConeGeometry(0.42, 0.9, 6);
+                    coneGeo.rotateX(-Math.PI / 2); // 前方(-Z)を向くように回転
+                    const coneMat = new THREE.MeshStandardMaterial({
+                        color: 0xe2e8f0,
+                        metalness: 0.9,
+                        roughness: 0.15,
+                        emissive: 0xef4444,
+                        emissiveIntensity: 0.25
+                    });
+
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            const bx = -corridorWidth / 2 + (corridorWidth / cols) * (c + 0.5);
+                            const by = (corridorHeight / rows) * (r + 0.5);
+                            const blade = new THREE.Mesh(coneGeo, coneMat);
+                            blade.position.set(bx, by, -0.35);
+                            this.group.add(blade);
+                            this.blades.push(blade);
+                        }
+                    }
+
+                    // 恐怖感を演出する赤いポイントライト
+                    this.light = new THREE.PointLight(0xff2222, 2.2, 16);
+                    this.light.position.set(0, corridorHeight / 2, -1.2);
+                    this.group.add(this.light);
+
+                    this.group.position.z = this.z;
+                    this.scene.add(this.group);
+                }
+
+                reset() {
+                    this.z = 14.0;
+                    this.group.position.z = this.z;
+                }
+
+                // ドリルの最先端（刃先）のZ座標
+                getFrontZ() {
+                    return this.z - 0.65;
+                }
+
+                update(dt, currentArea, isEmergencyBoost = false) {
+                    // エリアが進むとほんの少しずつドリルの速度も上がる（緊急イベント時は1.45倍）
+                    let speed = this.baseSpeed + (currentArea - 1) * 0.06;
+                    if (isEmergencyBoost) {
+                        speed *= 1.45;
+                    }
+                    this.z -= speed * dt;
+                    this.group.position.z = this.z;
+
+                    // 刃を高速回転させる（緊急時はさらに高速回転）
+                    const spinSpeed = isEmergencyBoost ? 15.0 : 9.0;
+                    for (let i = 0; i < this.blades.length; i++) {
+                        const dir = i % 2 === 0 ? 1 : -1;
+                        this.blades[i].rotation.z += dir * spinSpeed * dt;
+                    }
+                }
+            }
+
+            /**
+             * 一人称プレイヤー（移動・ジャンプ・AABB物理衝突・カメラ制御）クラス
+             */
+            class Player {
+                constructor(camera, corridorHalfWidth, corridorHeight) {
+                    this.camera = camera;
+                    this.corridorHalfWidth = corridorHalfWidth;
+                    this.corridorHeight = corridorHeight;
+
+                    // プレイヤーの当たり判定サイズ（隙間を通り抜けやすいスリムなサイズ）
+                    this.radius = 0.36;
+                    this.height = 1.62;
+                    this.eyeHeight = 1.48;
+
+                    this.pos = new THREE.Vector3(0, 0, 4.5);
+                    this.vel = new THREE.Vector3(0, 0, 0);
+                    this.yaw = 0;
+                    this.pitch = 0;
+
+                    this.isGrounded = true;
+                    this.jumpSpeed = 8.4;
+                    this.gravity = 22.0;
+                    this.attackCooldownTimer = 0;
+                }
+
+                reset() {
+                    this.pos.set(0, 0, 4.5);
+                    this.vel.set(0, 0, 0);
+                    this.yaw = 0;
+                    this.pitch = 0;
+                    this.isGrounded = true;
+                    this.attackCooldownTimer = 0;
+                    this.updateCamera();
+                }
+
+                // プレイヤーの現在位置におけるAABBを取得
+                getAABB(pos = this.pos) {
+                    return new THREE.Box3(
+                        new THREE.Vector3(pos.x - this.radius, pos.y, pos.z - this.radius),
+                        new THREE.Vector3(pos.x + this.radius, pos.y + this.height, pos.z + this.radius)
+                    );
+                }
+
+                update(dt, input, stats, activeBlocks) {
+                    if (this.attackCooldownTimer > 0) {
+                        this.attackCooldownTimer -= dt;
+                    }
+
+                    // 1. マウス移動による一人称カメラ回転（長押し不要）
+                    const { dx, dy } = input.consumeMouseDelta();
+                    const sensitivity = 0.0022;
+                    this.yaw -= dx * sensitivity;
+                    this.pitch -= dy * sensitivity;
+                    const maxPitch = Math.PI / 2 - 0.04;
+                    this.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.pitch));
+
+                    // 2. 入力ベクトル計算（前後左右）
+                    let moveForward = 0;
+                    let moveRight = 0;
+                    if (input.keys['KeyW'] || input.keys['ArrowUp']) moveForward += 1;
+                    if (input.keys['KeyS'] || input.keys['ArrowDown']) moveForward -= 1;
+                    if (input.keys['KeyD'] || input.keys['ArrowRight']) moveRight += 1;
+                    if (input.keys['KeyA'] || input.keys['ArrowLeft']) moveRight -= 1;
+
+                    const forwardVec = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+                    const rightVec = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+                    const wishDir = new THREE.Vector3()
+                        .addScaledVector(forwardVec, moveForward)
+                        .addScaledVector(rightVec, moveRight);
+
+                    if (wishDir.lengthSq() > 0) {
+                        wishDir.normalize();
+                    }
+
+                    this.vel.x = wishDir.x * stats.moveSpeed;
+                    this.vel.z = wishDir.z * stats.moveSpeed;
+
+                    // 3. ジャンプ処理
+                    if (input.keys['Space'] && this.isGrounded) {
+                        this.vel.y = this.jumpSpeed;
+                        this.isGrounded = false;
+                    }
+
+                    // 重力適用
+                    this.vel.y -= this.gravity * dt;
+
+                    // 4. 軸ごとの分離AABB物理衝突判定（隙間があればスムーズに通り抜け可能）
+                    // --- X軸移動 ---
+                    this.pos.x += this.vel.x * dt;
+                    const limitX = this.corridorHalfWidth - this.radius;
+                    if (this.pos.x < -limitX) this.pos.x = -limitX;
+                    if (this.pos.x > limitX) this.pos.x = limitX;
+                    this._resolveBlockCollisions('x', activeBlocks);
+
+                    // --- Z軸移動 ---
+                    this.pos.z += this.vel.z * dt;
+                    this._resolveBlockCollisions('z', activeBlocks);
+
+                    // --- Y軸移動 ---
+                    this.pos.y += this.vel.y * dt;
+                    if (this.pos.y <= 0) {
+                        this.pos.y = 0;
+                        this.vel.y = 0;
+                        this.isGrounded = true;
+                    }
+                    if (this.pos.y + this.height > this.corridorHeight) {
+                        this.pos.y = this.corridorHeight - this.height;
+                        if (this.vel.y > 0) this.vel.y = 0;
+                    }
+                    this._resolveBlockCollisions('y', activeBlocks);
+
+                    this.updateCamera();
+                }
+
+                // 生存中の壁ブロックとのAABB衝突解決
+                _resolveBlockCollisions(axis, activeBlocks) {
+                    const playerBox = this.getAABB();
+
+                    for (let i = 0; i < activeBlocks.length; i++) {
+                        const block = activeBlocks[i];
+                        if (block.destroyed) continue;
+
+                        // 遠い壁は高速スキップ
+                        if (Math.abs(block.basePos.z - this.pos.z) > 2.2) continue;
+
+                        if (playerBox.intersectsBox(block.box)) {
+                            if (axis === 'x') {
+                                if (this.vel.x > 0) {
+                                    this.pos.x = block.box.min.x - this.radius - 0.001;
+                                } else if (this.vel.x < 0) {
+                                    this.pos.x = block.box.max.x + this.radius + 0.001;
+                                }
+                                playerBox.min.x = this.pos.x - this.radius;
+                                playerBox.max.x = this.pos.x + this.radius;
+                            } else if (axis === 'z') {
+                                if (this.vel.z > 0) {
+                                    this.pos.z = block.box.min.z - this.radius - 0.001;
+                                } else if (this.vel.z < 0) {
+                                    this.pos.z = block.box.max.z + this.radius + 0.001;
+                                }
+                                playerBox.min.z = this.pos.z - this.radius;
+                                playerBox.max.z = this.pos.z + this.radius;
+                            } else if (axis === 'y') {
+                                if (this.vel.y > 0) {
+                                    this.pos.y = block.box.min.y - this.height - 0.001;
+                                    this.vel.y = 0;
+                                } else if (this.vel.y < 0) {
+                                    this.pos.y = block.box.max.y + 0.001;
+                                    this.vel.y = 0;
+                                    this.isGrounded = true;
+                                }
+                                playerBox.min.y = this.pos.y;
+                                playerBox.max.y = this.pos.y + this.height;
+                            }
+                        }
+                    }
+                }
+
+                updateCamera() {
+                    this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
+                    const euler = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
+                    this.camera.quaternion.setFromEuler(euler);
+                }
+            }
+
+            /**
+             * UI表示・アップグレード画面・フローティングテキスト管理クラス
+             */
+            class UIManager {
+                constructor(upgradeManager, soundManager, onRestart) {
+                    this.upgradeManager = upgradeManager;
+                    this.soundManager = soundManager;
+                    this.onRestart = onRestart;
+
+                    this.hudEl = document.getElementById('hud');
+                    this.crosshairEl = document.getElementById('crosshair-container');
+                    this.crosshairDotEl = document.getElementById('crosshair-dot');
+                    this.startOverlayEl = document.getElementById('start-overlay');
+                    this.upgradeOverlayEl = document.getElementById('upgrade-overlay');
+
+                    this.moneyEl = document.getElementById('hud-money');
+                    this.areaEl = document.getElementById('hud-area');
+                    this.drillDistEl = document.getElementById('hud-drill-dist');
+                    this.drillBarEl = document.getElementById('hud-drill-bar');
+                    this.drillBoxEl = document.getElementById('drill-warning-box');
+                    this.drillLabelEl = document.getElementById('hud-drill-label');
+                    this.drillEventEl = document.getElementById('hud-drill-event');
+                    this.drillEventRemEl = document.getElementById('hud-drill-event-rem');
+
+                    this.targetInfoEl = document.getElementById('target-info');
+                    this.targetNameEl = document.getElementById('target-name');
+                    this.targetHpTextEl = document.getElementById('target-hp-text');
+                    this.targetHpBarEl = document.getElementById('target-hp-bar');
+                    this.autoStatusEl = document.getElementById('hud-auto-status');
+                    this.buffBoxEl = document.getElementById('hud-buff-box');
+                    this.buffTimeEl = document.getElementById('hud-buff-time');
+
+                    this.floatingContainer = document.getElementById('floating-container');
+                    this.upgradeGridEl = document.getElementById('upgrade-grid');
+                    this.upgradeMoneyEl = document.getElementById('upgrade-money');
+                    this.deadAreaEl = document.getElementById('dead-area');
+
+                    document.getElementById('btn-restart').addEventListener('click', () => {
+                        this.soundManager.playUpgrade();
+                        this.hideUpgradeScreen();
+                        this.onRestart();
+                    });
+                }
+
+                setPlayingMode(isPlaying) {
+                    if (isPlaying) {
+                        this.startOverlayEl.classList.add('hidden');
+                        this.upgradeOverlayEl.classList.add('hidden');
+                        this.hudEl.classList.remove('hidden');
+                        this.crosshairEl.classList.remove('hidden');
+                    } else {
+                        this.hudEl.classList.add('hidden');
+                        this.crosshairEl.classList.add('hidden');
+                    }
+                }
+
+                showPauseStartScreen(hasStartedBefore) {
+                    this.setPlayingMode(false);
+                    this.upgradeOverlayEl.classList.add('hidden');
+                    this.startOverlayEl.classList.remove('hidden');
+                    const btn = document.getElementById('btn-start');
+                    btn.textContent = hasStartedBefore ? 'プレイを再開する（画面ロック）' : 'ゲームスタート（画面ロック）';
+                }
+
+                updateHUD(money, area, drillDist, focusedBlock, speedBuffTimer = 0, drillBoostRemainingAreas = 0) {
+                    this.moneyEl.textContent = Math.floor(money).toLocaleString();
+                    this.areaEl.textContent = area;
+
+                    // プレミアム破片スピードバフ表示更新
+                    if (speedBuffTimer > 0) {
+                        this.buffBoxEl.classList.remove('hidden');
+                        this.buffTimeEl.textContent = speedBuffTimer.toFixed(1);
+                    } else {
+                        this.buffBoxEl.classList.add('hidden');
+                    }
+
+                    // 緊急ドリル加速イベント表示更新
+                    if (drillBoostRemainingAreas > 0) {
+                        this.drillEventEl.classList.remove('hidden');
+                        this.drillEventRemEl.textContent = drillBoostRemainingAreas;
+                        this.drillBoxEl.classList.add('border-amber-400', 'bg-rose-950/95');
+                    } else {
+                        this.drillEventEl.classList.add('hidden');
+                        this.drillBoxEl.classList.remove('border-amber-400');
+                    }
+
+                    const clampedDist = Math.max(0, drillDist);
+                    this.drillDistEl.textContent = clampedDist.toFixed(1) + 'm';
+                    const pct = Math.min(100, (clampedDist / 14.0) * 100);
+                    this.drillBarEl.style.width = `${pct}%`;
+
+                    if (clampedDist < 3.5 || drillBoostRemainingAreas > 0) {
+                        this.drillBoxEl.classList.add('border-rose-500', 'bg-rose-950/80');
+                    } else {
+                        this.drillBoxEl.classList.remove('border-rose-500', 'bg-rose-950/80');
+                    }
+
+                    // フォーカス中ブロックのHP表示
+                    if (focusedBlock && !focusedBlock.destroyed) {
+                        this.targetInfoEl.style.opacity = '1';
+                        this.crosshairDotEl.style.transform = 'scale(1.4)';
+                        if (focusedBlock.unbreakable) {
+                            this.targetNameEl.textContent = '破壊不可（回り道へ）';
+                            this.targetNameEl.className = 'text-rose-400';
+                            this.targetHpTextEl.textContent = '∞';
+                            this.targetHpBarEl.style.width = '100%';
+                        } else {
+                            this.targetNameEl.textContent = 'ブロック';
+                            this.targetNameEl.className = 'text-slate-300';
+                            this.targetHpTextEl.textContent = `${Math.ceil(focusedBlock.hp)} / ${focusedBlock.maxHp}`;
+                            const hpPct = Math.max(0, (focusedBlock.hp / focusedBlock.maxHp) * 100);
+                            this.targetHpBarEl.style.width = `${hpPct}%`;
+                        }
+                    } else {
+                        this.targetInfoEl.style.opacity = '0';
+                        this.crosshairDotEl.style.transform = 'scale(1)';
+                    }
+                }
+
+                spawnFloatingText(text, colorClass = 'text-amber-300', offsetX = 0, offsetY = 0) {
+                    const el = document.createElement('div');
+                    el.className = `floating-text font-black text-sm sm:text-base ${colorClass}`;
+                    el.style.left = `calc(50% + ${offsetX}px)`;
+                    el.style.top = `calc(50% + ${offsetY}px)`;
+                    el.textContent = text;
+                    this.floatingContainer.appendChild(el);
+                    setTimeout(() => {
+                        if (el.parentNode) el.parentNode.removeChild(el);
+                    }, 850);
+                }
+
+                showUpgradeScreen(reachedArea) {
+                    this.setPlayingMode(false);
+                    this.startOverlayEl.classList.add('hidden');
+                    this.upgradeOverlayEl.classList.remove('hidden');
+                    this.deadAreaEl.textContent = `AREA ${reachedArea}`;
+                    this.renderUpgradeCards();
+                }
+
+                hideUpgradeScreen() {
+                    this.upgradeOverlayEl.classList.add('hidden');
+                }
+
+                renderUpgradeCards() {
+                    this.upgradeMoneyEl.textContent = Math.floor(this.upgradeManager.money).toLocaleString();
+                    this.upgradeGridEl.innerHTML = '';
+
+                    Object.values(this.upgradeManager.upgrades).forEach((u) => {
+                        const maxed = this.upgradeManager.isMaxed(u.id);
+                        const cost = this.upgradeManager.getCost(u.id);
+                        const affordable = this.upgradeManager.canAfford(u.id);
+                        const statText = this.upgradeManager.getStatDisplay(u.id);
+
+                        const levelLabel = maxed
+                            ? `Lv.${u.level} (MAX)`
+                            : (u.level === 0 ? '未解放' : `Lv.${u.level}`);
+
+                        const btnLabel = maxed
+                            ? '<span>最大強化済み (MAX)</span>'
+                            : `<span>${u.level === 0 ? '解放する' : '強化する'}</span><span class="font-cyber">$${cost.toLocaleString()}</span>`;
+
+                        const card = document.createElement('div');
+                        card.className = 'bg-slate-900/90 border border-slate-700/90 rounded-xl p-4 flex flex-col justify-between shadow-lg hover:border-slate-500 transition';
+                        card.innerHTML = `
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="text-2xl">${u.icon}</span>
+                                        <h3 class="font-black text-lg text-white">${u.name}</h3>
+                                    </div>
+                                    <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-bold ${maxed ? 'text-rose-400 border-rose-500/50' : (u.level === 0 ? 'text-amber-300' : 'text-sky-300')} font-cyber">
+                                        ${levelLabel}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-400 mb-3 leading-relaxed">${u.desc}</p>
+                                <div class="text-sm font-bold text-emerald-400 mb-4 bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800">
+                                    現在値: ${statText}
+                                </div>
+                            </div>
+                            <button data-id="${u.id}" ${maxed ? 'disabled' : ''} class="w-full py-3 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 ${
+                                maxed
+                                    ? 'bg-slate-800/90 text-rose-300/80 border border-rose-500/30 cursor-not-allowed'
+                                    : (affordable
+                                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 cursor-pointer active:scale-95'
+                                        : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed')
+                            }">
+                                ${btnLabel}
+                            </button>
+                        `;
+
+                        const btn = card.querySelector('button');
+                        if (affordable) {
+                            btn.addEventListener('click', () => {
+                                if (this.upgradeManager.buy(u.id)) {
+                                    this.soundManager.playUpgrade();
+                                    this.renderUpgradeCards();
+                                }
+                            });
+                        }
+
+                        this.upgradeGridEl.appendChild(card);
+                    });
+                }
+            }
+
+            /**
+             * ゲーム全体を統括するメインクラス
+             */
+            class Game {
+                constructor() {
+                    this.canvas = document.getElementById('game-canvas');
+
+                    // 通路・エリア設定
+                    this.corridorWidth = 6.4;
+                    this.corridorHalfWidth = this.corridorWidth / 2;
+                    this.corridorHeight = 4.2;
+                    this.wallSpacing = 12.0; // エリアごとの壁の間隔
+                    this.reachDistance = 4.0; // パンチの届く距離
+
+                    this.state = 'MENU'; // MENU, PLAYING, PAUSED, DEAD
+                    this.currentArea = 1;
+                    this.maxGeneratedArea = 0;
+                    this.autoAttack = true; // デフォルトで自動殴打ON
+                    this.speedBuffTimer = 0; // プレミアム破片による一定時間加速タイマー
+                    this.drillBoostRemainingAreas = 0; // 緊急イベント（ドリル加速）の残りエリア数
+
+                    this.walls = [];
+                    this.debrisList = [];
+                    this.particles = [];
+                    this.focusedBlock = null;
+                    this.focusedHitPoint = null;
+
+                    this._initThree();
+
+                    this.soundManager = new SoundManager();
+                    this.upgradeManager = new UpgradeManager();
+                    this.player = new Player(this.camera, this.corridorHalfWidth, this.corridorHeight);
+                    this.drill = new Drill(this.scene, this.corridorWidth, this.corridorHeight);
+
+                    this.input = new InputManager(
+                        this.canvas,
+                        (isLocked) => this._onPointerLockChange(isLocked),
+                        () => this._toggleAutoAttack(),
+                        () => this._debugAddMoney()
+                    );
+
+                    this.ui = new UIManager(
+                        this.upgradeManager,
+                        this.soundManager,
+                        () => this.startNewRun()
+                    );
+
+                    this._buildEnvironment();
+                    this._buildHighlightFrame();
+                    this._bindUIEvents();
+
+                    this.lastTime = performance.now();
+                    this.resetWorld();
+                }
+
+                _initThree() {
+                    this.scene = new THREE.Scene();
+                    this.scene.background = new THREE.Color(0x090d16);
+                    this.scene.fog = new THREE.FogExp2(0x090d16, 0.022);
+
+                    this.camera = new THREE.PerspectiveCamera(
+                        72,
+                        window.innerWidth / window.innerHeight,
+                        0.1,
+                        120
+                    );
+
+                    this.renderer = new THREE.WebGLRenderer({
+                        canvas: this.canvas,
+                        antialias: true,
+                        powerPreference: 'high-performance'
+                    });
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                    this.renderer.shadowMap.enabled = true;
+
+                    // ライティング
+                    const ambient = new THREE.AmbientLight(0x94a3b8, 0.85);
+                    this.scene.add(ambient);
+
+                    this.dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+                    this.dirLight.position.set(4, 10, 8);
+                    this.scene.add(this.dirLight);
+
+                    // プレイヤーの手元を照らすライト
+                    this.playerLight = new THREE.PointLight(0xfef08a, 0.7, 14);
+                    this.scene.add(this.playerLight);
+
+                    window.addEventListener('resize', () => {
+                        this.camera.aspect = window.innerWidth / window.innerHeight;
+                        this.camera.updateProjectionMatrix();
+                        this.renderer.setSize(window.innerWidth, window.innerHeight);
+                    });
+                }
+
+                // 床・天井・左右の壊れない普通の壁を構築（プレイヤーに合わせて無限追従）
+                _buildEnvironment() {
+                    this.envGroup = new THREE.Group();
+                    const length = 260;
+
+                    // 床
+                    const floorGeo = new THREE.PlaneGeometry(this.corridorWidth, length);
+                    floorGeo.rotateX(-Math.PI / 2);
+                    const floorMat = new THREE.MeshStandardMaterial({
+                        color: 0x1e293b,
+                        roughness: 0.8,
+                        metalness: 0.2
+                    });
+                    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+                    this.envGroup.add(floorMesh);
+
+                    // 床のグリッド線（スピード感と距離感を分かりやすくする）
+                    const gridHelper = new THREE.GridHelper(length, 65, 0x38bdf8, 0x334155);
+                    gridHelper.position.y = 0.01;
+                    this.envGroup.add(gridHelper);
+
+                    // 天井
+                    const ceilGeo = new THREE.PlaneGeometry(this.corridorWidth, length);
+                    ceilGeo.rotateX(Math.PI / 2);
+                    const ceilMat = new THREE.MeshStandardMaterial({
+                        color: 0x0f172a,
+                        roughness: 0.9
+                    });
+                    const ceilMesh = new THREE.Mesh(ceilGeo, ceilMat);
+                    ceilMesh.position.y = this.corridorHeight;
+                    this.envGroup.add(ceilMesh);
+
+                    // 左右の壊れない普通の壁
+                    const sideWallGeo = new THREE.BoxGeometry(0.6, this.corridorHeight + 0.4, length);
+                    const sideWallMat = new THREE.MeshStandardMaterial({
+                        color: 0x334155,
+                        roughness: 0.65,
+                        metalness: 0.25
+                    });
+
+                    const leftWall = new THREE.Mesh(sideWallGeo, sideWallMat);
+                    leftWall.position.set(-this.corridorHalfWidth - 0.3, this.corridorHeight / 2, 0);
+                    this.envGroup.add(leftWall);
+
+                    const rightWall = new THREE.Mesh(sideWallGeo, sideWallMat);
+                    rightWall.position.set(this.corridorHalfWidth + 0.3, this.corridorHeight / 2, 0);
+                    this.envGroup.add(rightWall);
+
+                    // 左右壁の装飾ライン（ネオンストリップ）
+                    const stripGeo = new THREE.BoxGeometry(0.06, 0.12, length);
+                    const stripMat = new THREE.MeshBasicMaterial({ color: 0x0284c7 });
+
+                    const leftStrip = new THREE.Mesh(stripGeo, stripMat);
+                    leftStrip.position.set(-this.corridorHalfWidth + 0.02, 1.3, 0);
+                    this.envGroup.add(leftStrip);
+
+                    const rightStrip = new THREE.Mesh(stripGeo, stripMat);
+                    rightStrip.position.set(this.corridorHalfWidth - 0.02, 1.3, 0);
+                    this.envGroup.add(rightStrip);
+
+                    this.scene.add(this.envGroup);
+                }
+
+                // フォーカスした壁ブロックを白線でハイライト表示する枠メッシュ
+                _buildHighlightFrame() {
+                    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+                    const edges = new THREE.EdgesGeometry(boxGeo);
+                    const mat = new THREE.LineBasicMaterial({
+                        color: 0xffffff,
+                        linewidth: 2
+                    });
+                    this.highlightMesh = new THREE.LineSegments(edges, mat);
+                    this.highlightMesh.visible = false;
+                    this.scene.add(this.highlightMesh);
+                }
+
+                _bindUIEvents() {
+                    document.getElementById('btn-start').addEventListener('click', () => {
+                        this.soundManager.init();
+                        this.input.requestLock();
+                    });
+
+                    this.canvas.addEventListener('click', () => {
+                        if (this.state === 'MENU' || this.state === 'PAUSED') {
+                            this.soundManager.init();
+                            this.input.requestLock();
+                        }
+                    });
+                }
+
+                _toggleAutoAttack() {
+                    this.autoAttack = !this.autoAttack;
+                    this.ui.updateAutoAttackBadge(this.autoAttack);
+                    this.ui.spawnFloatingText(
+                        this.autoAttack ? '自動殴打 ON' : '自動殴打 OFF',
+                        this.autoAttack ? 'text-emerald-300' : 'text-slate-300',
+                        0,
+                        30
+                    );
+                }
+
+                _debugAddMoney() {
+                    this.soundManager.init();
+                    this.upgradeManager.money += 10000;
+                    this.soundManager.playPickup();
+                    this.ui.spawnFloatingText('[DEBUG] +$10,000', 'text-emerald-300', 0, -30);
+                    if (this.state === 'DEAD') {
+                        this.ui.renderUpgradeCards();
+                    } else {
+                        this.ui.moneyEl.textContent = Math.floor(this.upgradeManager.money).toLocaleString();
+                    }
+                }
+
+                _onPointerLockChange(isLocked) {
+                    if (isLocked) {
+                        if (this.state === 'DEAD') return;
+                        this.state = 'PLAYING';
+                        this.ui.setPlayingMode(true);
+                    } else {
+                        if (this.state === 'PLAYING') {
+                            this.state = 'PAUSED';
+                            this.ui.showPauseStartScreen(true);
+                        }
+                    }
+                }
+
+                resetWorld() {
+                    // 既存の壁・破片・パーティクルをクリア
+                    for (const w of this.walls) w.destroyAll();
+                    this.walls = [];
+
+                    for (const d of this.debrisList) d.destroy();
+                    this.debrisList = [];
+
+                    for (const p of this.particles) {
+                        this.scene.remove(p.mesh);
+                    }
+                    this.particles = [];
+
+                    this.currentArea = 1;
+                    this.maxGeneratedArea = 0;
+                    this.focusedBlock = null;
+                    this.speedBuffTimer = 0;
+                    this.drillBoostRemainingAreas = 0;
+                    this.highlightMesh.visible = false;
+
+                    this.player.reset();
+                    this.drill.reset();
+
+                    // 先行して最初の5エリア分の壁を生成
+                    this._ensureWallsGenerated();
+                }
+
+                startNewRun() {
+                    this.resetWorld();
+                    this.state = 'PLAYING';
+                    this.ui.setPlayingMode(true);
+                    this.input.requestLock();
+                }
+
+                _ensureWallsGenerated() {
+                    const targetArea = this.currentArea + 4;
+                    while (this.maxGeneratedArea < targetArea) {
+                        this.maxGeneratedArea++;
+                        const areaIdx = this.maxGeneratedArea;
+                        const zPos = -areaIdx * this.wallSpacing;
+                        const wall = new Wall(
+                            this.scene,
+                            areaIdx,
+                            zPos,
+                            this.corridorWidth,
+                            this.corridorHeight
+                        );
+                        this.walls.push(wall);
+                    }
+                }
+
+                // 画面中央のレイキャストでフォーカス中の壁ブロックを判定＆白線ハイライト更新
+                _updateTargetRaycast() {
+                    this.raycaster = this.raycaster || new THREE.Raycaster();
+                    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+                    this.raycaster.far = this.reachDistance;
+
+                    const activeMeshes = [];
+                    for (const wall of this.walls) {
+                        // 多層壁の奥行きも考慮して判定距離に余裕を持たせる
+                        if (Math.abs(wall.z - this.player.pos.z) < 8.0 + wall.depth) {
+                            for (const block of wall.blocks) {
+                                if (!block.destroyed) {
+                                    activeMeshes.push(block.mesh);
+                                }
+                            }
+                        }
+                    }
+
+                    const intersects = this.raycaster.intersectObjects(activeMeshes, false);
+                    if (intersects.length > 0) {
+                        const hit = intersects[0];
+                        const block = hit.object.userData.block;
+                        this.focusedBlock = block;
+                        this.focusedHitPoint = hit.point;
+
+                        // 枠（白線）をブロックに合わせて表示
+                        this.highlightMesh.visible = true;
+                        this.highlightMesh.position.copy(block.mesh.position);
+                        this.highlightMesh.scale.set(
+                            block.width * 0.97,
+                            block.height * 0.97,
+                            block.depth * 0.97
+                        );
+                    } else {
+                        this.focusedBlock = null;
+                        this.focusedHitPoint = null;
+                        this.highlightMesh.visible = false;
+                    }
+                }
+
+                // ブロックを破壊して破片を飛び散らせる
+                _shatterBlock(block, isOneHit = false, byDrill = false) {
+                    const pos = block.basePos.clone();
+                    const colorHex = block.baseColor.getHex();
+                    block.removeFromScene();
+
+                    // ドリルに砕かれた場合は破片を控えめに、プレイヤーが壊した場合はたっぷり出す（パーティション見栄え維持）
+                    const debrisCount = byDrill ? 2 : (isOneHit ? 6 : 4);
+                    const stats = this.upgradeManager.getStats();
+                    const totalValue = Math.max(2, Math.round(block.value * stats.valueMultiplier));
+                    // 破片1個あたりの獲得金額をしっかり確保
+                    const valPerPiece = Math.max(1, Math.round(totalValue / debrisCount));
+                    const pieceSize = Math.min(0.32, Math.max(0.16, block.width * 0.28));
+
+                    for (let i = 0; i < debrisCount; i++) {
+                        const offset = new THREE.Vector3(
+                            (Math.random() - 0.5) * block.width * 0.5,
+                            (Math.random() - 0.5) * block.height * 0.5,
+                            (Math.random() - 0.5) * 0.3
+                        );
+
+                        // プレイヤーが壊した時、約12%の確率でプレミアム破片（黄金 or 疾風バフ）が出現
+                        let premiumType = 'normal';
+                        if (!byDrill && Math.random() < 0.12) {
+                            premiumType = Math.random() < 0.5 ? 'gold' : 'speed';
+                        }
+
+                        const debris = new Debris(
+                            this.scene,
+                            pos.clone().add(offset),
+                            pieceSize,
+                            colorHex,
+                            valPerPiece,
+                            this.corridorHalfWidth,
+                            premiumType
+                        );
+                        this.debrisList.push(debris);
+                    }
+                }
+
+                // プレイヤーのパンチ攻撃処理（自動殴打＋手動クリック＋広範囲パンチ対応）
+                _handleAttack() {
+                    const baseStats = this.upgradeManager.getStats();
+                    const isBuffed = this.speedBuffTimer > 0;
+                    const effectiveCooldown = isBuffed ? baseStats.attackCooldown * 0.62 : baseStats.attackCooldown;
+
+                    const clicked = this.input.consumeClick();
+                    const hasTarget = Boolean(this.focusedBlock && !this.focusedBlock.destroyed);
+
+                    // 自動殴打ONかつターゲット捕捉中、または手動クリック/長押し時に攻撃
+                    const shouldAttack = (this.autoAttack && hasTarget) || this.input.isMouseDown || clicked;
+
+                    if (shouldAttack && this.player.attackCooldownTimer <= 0) {
+                        this.player.attackCooldownTimer = effectiveCooldown;
+
+                        if (hasTarget) {
+                            const mainBlock = this.focusedBlock;
+                            const hitPos = this.focusedHitPoint || mainBlock.basePos;
+
+                            // 壊せない壁を殴った場合は金属音と警告テキスト（「回り道してください」）を表示
+                            if (mainBlock.unbreakable) {
+                                mainBlock.takeDamage(0, false);
+                                this.soundManager.playPunch();
+                                for (let i = 0; i < 4; i++) {
+                                    this.particles.push(new HitParticle(this.scene, hitPos, 0xef4444, false));
+                                }
+                                this.ui.spawnFloatingText(
+                                    '破壊不可！回り道してください',
+                                    'text-rose-400',
+                                    (Math.random() - 0.5) * 30,
+                                    -15
+                                );
+                                return;
+                            }
+
+                            // 広範囲パンチが解放されている場合、周囲の壊せるブロックも対象に含める
+                            const targets = [mainBlock];
+                            if (baseStats.aoeRadius > 0) {
+                                for (const wall of this.walls) {
+                                    if (Math.abs(wall.z - mainBlock.basePos.z) <= baseStats.aoeRadius + wall.depth) {
+                                        for (const b of wall.blocks) {
+                                            if (!b.destroyed && !b.unbreakable && b !== mainBlock) {
+                                                if (b.basePos.distanceTo(mainBlock.basePos) <= baseStats.aoeRadius) {
+                                                    targets.push(b);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            let anyBroken = false;
+                            let anyOneHit = false;
+
+                            for (const block of targets) {
+                                const isMain = (block === mainBlock);
+                                const isOneHit = Math.random() < baseStats.oneHitChance;
+                                const dmg = isMain ? baseStats.punchDamage : Math.max(1, Math.round(baseStats.punchDamage * 0.75));
+
+                                // 殴った時の火花・破片パーティクルエフェクト
+                                const pCount = isMain ? 6 : 3;
+                                for (let i = 0; i < pCount; i++) {
+                                    this.particles.push(
+                                        new HitParticle(this.scene, isMain ? hitPos : block.basePos, block.baseColor.getHex(), isOneHit)
+                                    );
+                                }
+
+                                const broken = block.takeDamage(dmg, isOneHit);
+                                if (broken) {
+                                    anyBroken = true;
+                                    if (isOneHit) anyOneHit = true;
+                                    this._shatterBlock(block, isOneHit, false);
+                                    if (isMain) {
+                                        this.focusedBlock = null;
+                                        this.highlightMesh.visible = false;
+                                    }
+                                } else if (isMain) {
+                                    this.ui.spawnFloatingText(
+                                        `-${dmg}`,
+                                        'text-white',
+                                        (Math.random() - 0.5) * 40,
+                                        -15
+                                    );
+                                }
+                            }
+
+                            if (anyBroken) {
+                                this.soundManager.playBreak(anyOneHit);
+                                if (anyOneHit) {
+                                    this.ui.spawnFloatingText('一撃破壊!!', 'text-yellow-300', 0, -25);
+                                }
+                            } else {
+                                this.soundManager.playPunch();
+                            }
+                        }
+                    }
+                }
+
+                update(dt) {
+                    if (this.state !== 'PLAYING') return;
+
+                    if (this.speedBuffTimer > 0) {
+                        this.speedBuffTimer = Math.max(0, this.speedBuffTimer - dt);
+                    }
+
+                    const baseStats = this.upgradeManager.getStats();
+                    const isBuffed = this.speedBuffTimer > 0;
+                    const effectiveStats = {
+                        ...baseStats,
+                        moveSpeed: isBuffed ? baseStats.moveSpeed * 1.45 : baseStats.moveSpeed
+                    };
+
+                    // 生存中の全ブロックリストを収集
+                    const allActiveBlocks = [];
+                    for (const w of this.walls) {
+                        w.update(dt);
+                        for (const b of w.blocks) {
+                            if (!b.destroyed) {
+                                allActiveBlocks.push(b);
+                            }
+                        }
+                    }
+
+                    // プレイヤー移動＆物理判定
+                    this.player.update(dt, this.input, effectiveStats, allActiveBlocks);
+
+                    // 照準レイキャスト＆パンチ攻撃
+                    this._updateTargetRaycast();
+                    this._handleAttack();
+
+                    // 現在のエリア更新（前の壁は消さずにそのまま残す！）
+                    const passedArea = Math.max(1, Math.floor(-this.player.pos.z / this.wallSpacing) + 1);
+                    if (passedArea > this.currentArea) {
+                        const areaDiff = passedArea - this.currentArea;
+                        this.currentArea = passedArea;
+                        this._ensureWallsGenerated();
+
+                        // 緊急イベント中の場合、進んだエリア数分カウントダウンし0で解除
+                        if (this.drillBoostRemainingAreas > 0) {
+                            this.drillBoostRemainingAreas = Math.max(0, this.drillBoostRemainingAreas - areaDiff);
+                            if (this.drillBoostRemainingAreas === 0) {
+                                this.ui.spawnFloatingText('ドリル速度が通常に戻った！', 'text-emerald-300', 0, -70);
+                            }
+                        } else if (this.currentArea >= 12 && Math.random() < 0.22) {
+                            // Area12以降、約22%の低確率でドリル緊急加速イベント発生（3エリア進行で解除）
+                            this.drillBoostRemainingAreas = 3;
+                            this.soundManager.playAlert();
+                            this.ui.spawnFloatingText('⚠ 緊急事態！ドリルが加速した！（3エリア突破で解除）', 'text-rose-400', 0, -75);
+                        }
+                        const currentWall = this.walls.find(w => w.areaIndex === this.currentArea);
+                        const nextLayers = currentWall ? currentWall.layers : 1;
+                        const areaMsg = this.currentArea >= 30
+                            ? `AREA ${this.currentArea} 突入！（${nextLayers}層壁・障害壁注意）`
+                            : (nextLayers > 1
+                                ? `AREA ${this.currentArea} 突入！（${nextLayers}層壁）`
+                                : `AREA ${this.currentArea} 突入！`);
+                        this.ui.spawnFloatingText(areaMsg, 'text-sky-400', 0, -45);
+                    }
+
+                    // 環境通路とライトをプレイヤーのZ位置に合わせて追従
+                    this.envGroup.position.z = Math.floor(this.player.pos.z / 4) * 4;
+                    this.playerLight.position.set(this.player.pos.x, this.player.pos.y + 1.8, this.player.pos.z);
+
+                    // 背後ドリルの前進更新（緊急イベント中はスピードアップ）
+                    this.drill.update(dt, this.currentArea, this.drillBoostRemainingAreas > 0);
+                    const drillFrontZ = this.drill.getFrontZ();
+
+                    // 前の壁（残された壁）がドリルに触れたら粉々にする！
+                    for (let i = this.walls.length - 1; i >= 0; i--) {
+                        const w = this.walls[i];
+                        let remainingCount = 0;
+                        for (const b of w.blocks) {
+                            if (!b.destroyed) {
+                                if (b.box.max.z >= drillFrontZ) {
+                                    this._shatterBlock(b, false, true);
+                                } else {
+                                    remainingCount++;
+                                }
+                            }
+                        }
+                        // すべてのブロックが破壊済みかつドリルが完全に通過した壁配列のみクリーンアップ
+                        if (remainingCount === 0 && w.z - w.depth / 2 > drillFrontZ + 1.0) {
+                            this.walls.splice(i, 1);
+                        }
+                    }
+
+                    // 破片（お金）の物理更新と回収処理
+                    for (let i = this.debrisList.length - 1; i >= 0; i--) {
+                        const d = this.debrisList[i];
+                        const res = d.update(dt, this.player.pos, effectiveStats.magnetRadius, drillFrontZ);
+                        if (res === 'collected') {
+                            this.upgradeManager.money += d.value;
+                            if (d.premiumType === 'gold') {
+                                this.soundManager.playBreak(true);
+                                this.ui.spawnFloatingText(
+                                    `★GOLD +$${d.value}!!`,
+                                    'text-yellow-300',
+                                    (Math.random() - 0.5) * 50,
+                                    -10
+                                );
+                            } else if (d.premiumType === 'speed') {
+                                this.speedBuffTimer = 6.0;
+                                this.soundManager.playUpgrade();
+                                this.ui.spawnFloatingText(
+                                    `⚡RUSH加速! +$${d.value}`,
+                                    'text-cyan-300',
+                                    (Math.random() - 0.5) * 50,
+                                    -10
+                                );
+                            } else {
+                                this.soundManager.playPickup();
+                                this.ui.spawnFloatingText(
+                                    `+$${d.value}`,
+                                    'text-amber-400',
+                                    (Math.random() - 0.5) * 60,
+                                    15
+                                );
+                            }
+                            this.debrisList.splice(i, 1);
+                        } else if (res === 'expired') {
+                            this.debrisList.splice(i, 1);
+                        }
+                    }
+
+                    // ヒットパーティクル更新
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        if (!this.particles[i].update(dt)) {
+                            this.particles.splice(i, 1);
+                        }
+                    }
+
+                    // ドリルとの接触（壁を壊しきれずに挟まれた・追いつかれた）死亡判定
+                    const distToDrill = drillFrontZ - (this.player.pos.z + this.player.radius);
+                    if (distToDrill <= 0) {
+                        this._triggerDeath();
+                        return;
+                    }
+
+                    // HUD更新
+                    this.ui.updateHUD(
+                        this.upgradeManager.money,
+                        this.currentArea,
+                        distToDrill,
+                        this.focusedBlock,
+                        this.speedBuffTimer,
+                        this.drillBoostRemainingAreas
+                    );
+                }
+
+                _triggerDeath() {
+                    this.state = 'DEAD';
+                    this.soundManager.playDeath();
+                    this.input.exitLock();
+                    this.ui.showUpgradeScreen(this.currentArea);
+                }
+
+                loop(now) {
+                    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+                    this.lastTime = now;
+
+                    this.update(dt);
+                    this.renderer.render(this.scene, this.camera);
+
+                    requestAnimationFrame((t) => this.loop(t));
+                }
+            }
+
+            // ウィンドウ読み込み完了後にゲームループ開始
+            window.onload = function () {
+                const game = new Game();
+                requestAnimationFrame((t) => game.loop(t));
+            };
+        </script>
+    </body>
+</html>
